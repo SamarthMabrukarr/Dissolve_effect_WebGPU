@@ -46,6 +46,7 @@ let ui_ember = true;
 let ui_spawn = true;
 let ui_simulate = true;
 let ui_draw_particles = true;
+let ui_reverse = false;
 let ui_time_scrubbing = false;
 const PARTICLE_STRIDE = 64; // vec4 + vec4 + vec4 + 4 scalars
 const WORKGROUP_SIZE = 64;
@@ -140,14 +141,20 @@ const burning_mask_wgsl =
     "       Noise3(p + vec3<f32>(5.7, 31.2, 11.9)));\n" +
     "}\n" +
     "\n" +
-    "fn GetBurningMask(positionOS_in:vec3<f32>, effectTime:f32, burnSpeed:f32) -> f32\n" +
+    "fn GetBurningMask(positionOS_in:vec3<f32>, effectTime:f32, burnSpeed:f32, reverse:u32) -> f32\n" +
     "{\n" +
     "   var positionOS = positionOS_in * 1.4;\n" +
     "   var noise = vec3<f32>(0.0);\n" +
     "   positionOS = positionOS + 4.7386;\n" +
     "   noise = noise + Noise3_3(positionOS) * 0.75;\n" +
     "   noise = noise + Noise3_3(positionOS * 2.0 + 8.471) * 0.25;\n" +
-    "   return noise.r - fract(effectTime * burnSpeed);\n" +
+    "   var threshold = fract(effectTime * burnSpeed);\n" +
+    "   // reverse: threshold falls, so the teapot appears from empty\n" +
+    "   if (reverse == 1u)\n" +
+    "   {\n" +
+    "       threshold = 1.0 - threshold;\n" +
+    "   }\n" +
+    "   return noise.r - threshold;\n" +
     "}\n" +
     "\n" +
     "fn HashUintToFloat01(n_in:u32) -> f32\n" +
@@ -324,7 +331,7 @@ const teapot_fragment_shader_source_code =
     "   // 1. burn value from noise and time\n" +
     "   // 2. if burn value < 0, discard the pixel\n" +
     "   // 3. if burn value is just above 0, mix ember colour\n" +
-    "   let burningMask = GetBurningMask(fragIn.positionOS, myUniformData.effectTime, myUniformData.burnSpeed);\n" +
+    "   let burningMask = GetBurningMask(fragIn.positionOS, myUniformData.effectTime, myUniformData.burnSpeed, myUniformData.viewFlags.z);\n" +
     "   if (myUniformData.viewFlags.x == 1u)\n" +
     "   {\n" +
     "       var maskColor = vec3<f32>(0.15, 0.75, 0.20);\n" +
@@ -367,6 +374,7 @@ const spawn_shader_source_code =
     "   maxParticles:u32,\n" +
     "   burnSpeed:f32,\n" +
     "   particleSize:f32,\n" +
+    "   reverse:u32,\n" +
     "};\n" +
     "\n" +
     "@group(0) @binding(0) var<uniform> uSpawn:SpawnParams;\n" +
@@ -444,7 +452,7 @@ const spawn_shader_source_code =
     "       seed = seed + 0x3A3B7012u;\n" +
     "       let bar = GetRandomBarycentric(seed);\n" +
     "       let positionOS = bar.x * positionOS_0 + bar.y * positionOS_1 + bar.z * positionOS_2;\n" +
-    "       let burningMask = GetBurningMask(positionOS, uSpawn.effectTime, uSpawn.burnSpeed);\n" +
+    "       let burningMask = GetBurningMask(positionOS, uSpawn.effectTime, uSpawn.burnSpeed, uSpawn.reverse);\n" +
     "       let probability = smoothstep(0.1, 0.0, burningMask) * smoothstep(-0.005, 0.0, burningMask);\n" +
     "       if (probability <= HashUintToFloat01(seed + 0x19A27E32u))\n" +
     "       {\n" +
@@ -1251,6 +1259,12 @@ function UpdateUniformBuffers(modelMatrix, viewMatrix) {
     else {
         teapotU32[89] = 0;
     }
+    if (ui_reverse == true) {
+        teapotU32[90] = 1; // viewFlags.z. reverse appear
+    }
+    else {
+        teapotU32[90] = 0;
+    }
     queue.writeBuffer(buffer_Uniform_teapot, 0, teapotUniform);
 
     // spawn uniform
@@ -1266,6 +1280,12 @@ function UpdateUniformBuffers(modelMatrix, viewMatrix) {
     spawnU32[21] = MAX_PARTICLES;
     spawnF32[22] = burn_speed;
     spawnF32[23] = particle_size;
+    if (ui_reverse == true) {
+        spawnU32[24] = 1;
+    }
+    else {
+        spawnU32[24] = 0;
+    }
     queue.writeBuffer(buffer_spawn_Uniform, 0, spawnUniform);
     random_seed = (random_seed + 0x9E3779B9) >>> 0;
 
@@ -1560,6 +1580,7 @@ function applyShowPart(stage) {
     ui_spawn = false;
     ui_simulate = false;
     ui_draw_particles = false;
+    ui_reverse = false;
 
     if (stage != "teapot") {
         ui_lighting = true;
@@ -1570,18 +1591,22 @@ function applyShowPart(stage) {
     if (stage == "mask") {
         ui_visualize_mask = true;
     }
-    if (stage == "discard" || stage == "ember" || stage == "spawn" || stage == "sim" || stage == "full") {
+    if (stage == "discard" || stage == "ember" || stage == "spawn" || stage == "sim" || stage == "full" || stage == "reverse") {
         ui_discard = true;
     }
-    if (stage == "ember" || stage == "spawn" || stage == "sim" || stage == "full") {
+    if (stage == "ember" || stage == "spawn" || stage == "sim" || stage == "full" || stage == "reverse") {
         ui_ember = true;
     }
-    if (stage == "spawn" || stage == "sim" || stage == "full") {
+    if (stage == "spawn" || stage == "sim" || stage == "full" || stage == "reverse") {
         ui_spawn = true;
         ui_draw_particles = true;
     }
-    if (stage == "sim" || stage == "full") {
+    if (stage == "sim" || stage == "full" || stage == "reverse") {
         ui_simulate = true;
+    }
+    if (stage == "reverse") {
+        ui_reverse = true;
+        effect_time = 0.0;
     }
 
     updateCheckboxesFromFlags();
@@ -1622,6 +1647,9 @@ function updateUIReadout() {
     timeValue.textContent = effect_time.toFixed(2);
 
     var text = "time " + effect_time.toFixed(2) + "   phase " + particle_phase + "\nthis frame : ";
+    if (ui_reverse == true) {
+        text = text + "reverse appear -> ";
+    }
     if (ui_spawn == true) {
         text = text + "spawn -> ";
     }

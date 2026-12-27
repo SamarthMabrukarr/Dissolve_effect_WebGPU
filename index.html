@@ -43,10 +43,18 @@
 				color: #f0c27a;
 			}
 
+			#ui h3
+			{
+				margin: 10px 0 4px 0;
+				font-size: 13px;
+				color: #f0c27a;
+			}
+
 			#ui p
 			{
 				color: #aaaaaa;
 				font-size: 12px;
+				margin: 4px 0;
 			}
 
 			#ui select, #ui button
@@ -74,11 +82,12 @@
 		<!-- right side panel to turn each part on or off -->
 		<div id="ui">
 			<h1>Dissolve Effect</h1>
-			<p>Turn each part on or off to see how the dissolve is made.</p>
+			<p>Turn each part on to see one step.</p>
 
 			<p>Show part
 				<select id="ui_stage">
 					<option value="full">Full effect</option>
+					<option value="reverse">Reverse</option>
 					<option value="custom">Custom</option>
 					<option value="teapot">Part 1. Teapot only</option>
 					<option value="light">Part 2. Phong lighting</option>
@@ -91,42 +100,48 @@
 				</select>
 			</p>
 
+			<h3>Basic Algo</h3>
+			<p>Each frame: spawn -&gt; simulate -&gt; draw teapot -&gt; draw sparks</p>
+			<p>Spawn: 1 thread per triangle, random point, more on big triangles</p>
+			<p>Mask: noise(position) - rising threshold</p>
+			<p>Same mask cuts the teapot and places the sparks</p>
+			<p>Sim: ping-pong buffers, dead sparks dropped</p>
+			<p>Draw: GPU count, CPU does not read it back</p>
+			<p>Reverse: threshold falls, teapot appears</p>
+
 			<h3>Section: Scene</h3>
 			<p><input id="ui_show_teapot" type="checkbox" checked> Draw teapot</p>
-			<p>Utah teapot from Teapot.js</p>
 			<p><input id="ui_rotate" type="checkbox" checked> Rotate teapot</p>
 			<p><input id="ui_lighting" type="checkbox" checked> Phong lighting</p>
-			<p>Ambient + diffuse + specular. Light at (100, 100, 100)</p>
+			<p>Ambient + diffuse + specular</p>
 			<p><input id="ui_texture" type="checkbox" checked> Marble texture</p>
 			<p>Lit colour * marble.png</p>
 
 			<h3>Section: Burning mask</h3>
-			<p>Burning is made from 3 simple steps:</p>
-			<p>1. Give every pixel a burn value = noise(position) - rising threshold.</p>
-			<p>2. If burn value &lt; 0, throw that pixel away. This makes the hole.</p>
-			<p>3. If burn value is just above 0, paint orange / yellow. This is the ember edge.</p>
-			<p>Sparks are born on that same burn line, where burn value is near 0.</p>
+			<p>1. burn value = noise(position) - rising threshold</p>
+			<p>2. if burn value &lt; 0, throw pixel away</p>
+			<p>3. if burn value just above 0, paint ember</p>
+			<p>Sparks born where burn value is near 0</p>
 			<p><input id="ui_pause" type="checkbox"> Pause time</p>
 			<p>Effect time <input id="ui_time" type="range" min="0" max="20" step="0.01" value="0"> <span id="ui_time_val">0.00</span></p>
-			<p>Time makes the threshold rise, so more of the teapot burns away.</p>
 			<p>Burn speed <input id="ui_speed" type="range" min="0.01" max="0.20" step="0.005" value="0.05"> <span id="ui_speed_val">0.050</span></p>
 			<p><input id="ui_visualize" type="checkbox"> Show mask colours</p>
-			<p>Green is still seen. Yellow is the burn line, still seen. Red is already burned, and that is the part discard throws away.</p>
+			<p>Green seen. Yellow burn line seen. Red discarded.</p>
 			<p><input id="ui_discard" type="checkbox" checked> Discard burned parts</p>
-			<p>Step 2. Red pixels are thrown away, so a hole appears.</p>
+			<p>mask &lt; 0, pixel thrown away</p>
 			<p><input id="ui_ember" type="checkbox" checked> Ember edge</p>
 			<p>Edge width <input id="ui_edge" type="range" min="0.02" max="0.40" step="0.01" value="0.15"> <span id="ui_edge_val">0.15</span></p>
-			<p>Step 3. Yellow pixels near the hole are painted orange / yellow.</p>
+			<p>mask just above 0</p>
 
 			<h3>Section: Particles</h3>
 			<p><input id="ui_spawn" type="checkbox" checked> Spawn compute</p>
-			<p>one thread per triangle. Spark only near mask = 0</p>
+			<p>only near mask = 0</p>
 			<p>Spawn density <input id="ui_density" type="range" min="0" max="120000" step="1000" value="80000"> <span id="ui_density_val">80000</span></p>
 			<p>Spark size <input id="ui_size" type="range" min="0.004" max="0.040" step="0.001" value="0.012"> <span id="ui_size_val">0.012</span></p>
 			<p><input id="ui_sim" type="checkbox" checked> Simulate compute</p>
-			<p>ping-pong buffers. Sparks move and die. Off = stay where born</p>
+			<p>move, then kill old sparks</p>
 			<p><input id="ui_draw_particles" type="checkbox" checked> Draw sparks</p>
-			<p>WebGPU points are 1 pixel, so each spark is a small quad</p>
+			<p>each spark is a small quad</p>
 			<p><button id="ui_reset" type="button">Reset sparks</button></p>
 
 			<div id="uiReadout">Waiting for WebGPU...</div>
