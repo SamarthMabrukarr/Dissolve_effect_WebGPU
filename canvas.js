@@ -47,6 +47,7 @@ let ui_spawn = true;
 let ui_simulate = true;
 let ui_draw_particles = true;
 let ui_reverse = false;
+let ui_applying_part = false;
 let ui_time_scrubbing = false;
 const PARTICLE_STRIDE = 64; // vec4 + vec4 + vec4 + 4 scalars
 const WORKGROUP_SIZE = 64;
@@ -1569,6 +1570,8 @@ function applyShowPart(stage) {
         return;
     }
 
+    ui_applying_part = true;
+
     // start from teapot only, then add one more part
     ui_show_teapot = true;
     ui_rotate = true;
@@ -1609,8 +1612,14 @@ function applyShowPart(stage) {
         effect_time = 0.0;
     }
 
+    document.getElementById("ui_stage").value = stage;
     updateCheckboxesFromFlags();
     resetParticles();
+    // checkbox updates can fire change after this function returns
+    requestAnimationFrame(function () {
+        document.getElementById("ui_stage").value = stage;
+        ui_applying_part = false;
+    });
 }
 
 function updateCheckboxesFromFlags() {
@@ -1670,6 +1679,9 @@ function updateUIReadout() {
 
 function markUIAsCustom() {
     // if user clicks a checkbox, dropdown should show Custom
+    if (ui_applying_part == true) {
+        return;
+    }
     document.getElementById("ui_stage").value = "custom";
 }
 
